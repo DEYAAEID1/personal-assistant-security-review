@@ -1,0 +1,10 @@
+[workflow]
+max_auto_repair_cycles = 2
+require_human_review_after_validation = true
+
+[agents]
+source_analyst = true
+reals_writer = true
+independent_validator = true
+
+tts_formatter = true

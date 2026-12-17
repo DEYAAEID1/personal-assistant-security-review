@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "tools": [
+    {"id":"qwen_local_chat","kind":"http_api","endpoint_env":"MODEL_URL","capabilities":["chat_completion"],"enabled":true},
+    {"id":"assistant_database","kind":"mariadb","capabilities":["read","write"],"enabled":true},
+    {"id":"trusted_note8","kind":"android_device","capabilities":[],"enabled":false,"note":"No capability is granted until a companion service is installed and verified."}
+  ]
+}

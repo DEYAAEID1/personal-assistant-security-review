@@ -1,0 +1,7 @@
+{
+  "schema_version":"1.0",
+  "default_policy":"deny_unless_allowed",
+  "high_risk_actions":["delete_file","send_message","publish","purchase","account_change","permission_change","share_external"],
+  "trusted_phone":{"enabled":false,"allowed_capabilities":[],"allow_unknown_devices":false},
+  "secrets":{"store_raw":false,"expose_to_model":false}
+}

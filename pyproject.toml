@@ -1,0 +1,30 @@
+[project]
+name = "deyaa-personal-assistant"
+version = "0.2.0"
+description = "Local Qwen personal assistant with curated memory, tools, permissions and bridge"
+requires-python = ">=3.12"
+dependencies = ["PyMySQL>=1.1,<2"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10"]
+computer-control = ["pyautogui>=0.9.54,<1", "Pillow>=10,<13"]
+documents = [
+  "pypdf>=5,<7",
+  "python-docx>=1.1,<2",
+  "openpyxl>=3.1,<4",
+  "python-pptx>=1.0,<2",
+  "reportlab>=4,<5",
+  "arabic-reshaper>=3,<4",
+  "python-bidi>=0.6,<1",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

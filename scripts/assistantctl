@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SERVICE_ROOT="$HOME/personal-assistant"
+cd "$ROOT"
+export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
+set -a
+[[ -f "$ROOT/.env" ]] && source "$ROOT/.env"
+[[ -f "$ROOT/phone/phone.env" ]] && source "$ROOT/phone/phone.env"
+set +a
+mkdir -p logs data
+PID_FILE="logs/assistant.pid"
+LOG_FILE="logs/assistant.log"
+systemd_active(){ systemctl --user is-active --quiet deyaa-personal-assistant.service; }
+case "${1:-status}" in
+  start)
+    if systemd_active; then echo "running via systemd"; exit 0; fi
+    if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then echo "running pid=$(cat "$PID_FILE")"; exit 0; fi
+    nohup python3 -m personal_assistant.server >>"$LOG_FILE" 2>&1 &
+    echo $! > "$PID_FILE"; sleep 1
+    if kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then echo "started pid=$(cat "$PID_FILE")"; else echo "start failed"; tail -40 "$LOG_FILE"; exit 1; fi
+    ;;
+  stop)
+    if systemd_active; then systemctl --user stop deyaa-personal-assistant.service; fi
+    if [[ -f "$PID_FILE" ]]; then kill "$(cat "$PID_FILE")" 2>/dev/null || true; rm -f "$PID_FILE"; fi
+    echo stopped
+    ;;
+  status)
+    if systemd_active; then echo "running via systemd"; elif [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then echo "running pid=$(cat "$PID_FILE")"; else echo not-running; fi
+    curl -fsS --max-time 2 http://127.0.0.1:8765/api/health || true; echo
+    ;;
+  logs) tail -n 100 -f "$LOG_FILE" ;;
+  ui) xdg-open http://127.0.0.1:8765/ >/dev/null 2>&1 & ;;
+  install-user-service)
+    mkdir -p "$HOME/.config/systemd/user"; ln -sfn "$ROOT" "$SERVICE_ROOT"
+    cat > "$HOME/.config/systemd/user/deyaa-personal-assistant.service" <<UNIT
+[Unit]
+Description=Deyaa Local Personal Assistant
+After=default.target
+[Service]
+Type=simple
+WorkingDirectory=$SERVICE_ROOT
+ExecStart=$(command -v python3) -m personal_assistant.server
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONPATH=$SERVICE_ROOT/src
+EnvironmentFile=-$SERVICE_ROOT/.env
+EnvironmentFile=-$SERVICE_ROOT/phone/phone.env
+[Install]
+WantedBy=default.target
+UNIT
+    systemctl --user daemon-reload; systemctl --user enable --now deyaa-personal-assistant.service
+    echo "installed and started"
+    ;;
+  install-phone-monitor)
+    [[ -s "$ROOT/phone/phone.env" ]] || { echo "run setup-phone first"; exit 1; }
+    mkdir -p "$HOME/.config/systemd/user"; ln -sfn "$ROOT" "$SERVICE_ROOT"
+    cat > "$HOME/.config/systemd/user/deyaa-phone-monitor.service" <<UNIT
+[Unit]
+Description=Deyaa trusted Note8 USB monitor
+After=default.target
+[Service]
+Type=simple
+WorkingDirectory=$SERVICE_ROOT
+ExecStart=$(command -v python3) $SERVICE_ROOT/scripts/phone-monitor.py
+Restart=on-failure
+RestartSec=5
+EnvironmentFile=-$SERVICE_ROOT/phone/phone.env
+[Install]
+WantedBy=default.target
+UNIT
+    systemctl --user daemon-reload; systemctl --user enable --now deyaa-phone-monitor.service
+    echo "phone monitor installed and started"
+    ;;
+  setup-phone)
+    serials="$(adb devices | awk 'NR>1 && $2=="device" {print $1}')"
+    count="$(printf '%s\n' "$serials" | sed '/^$/d' | wc -l)"
+    [[ "$count" -eq 1 ]] || { echo "expected exactly one authorized ADB device; found $count"; exit 1; }
+    mkdir -p phone
+    token="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
+    umask 077
+    printf 'PHONE_ADB_SERIAL=%s\nPHONE_TOKEN=%s\nPHONE_LOCAL_PORT=18766\nPHONE_REMOTE_PORT=8766\nPHONE_QWEN_LOCAL_PORT=18080\nPHONE_QWEN_REMOTE_PORT=8080\n' "$serials" "$token" > phone/phone.env
+    chmod 600 phone/phone.env
+    echo "private phone profile created; token is not displayed"
+    ;;
+  push-phone-companion)
+    [[ -s "$ROOT/phone/phone.env" ]] || { echo "run setup-phone first"; exit 1; }
+    adb push "$ROOT/phone/companion.py" /sdcard/Download/deyaa-companion.py
+    adb push "$ROOT/phone/phone.env" /sdcard/Download/deyaa-companion.env
+    adb push "$ROOT/phone/start-companion.sh" /sdcard/Download/deyaa-companion-start.sh
+    adb push "$ROOT/phone/stop-companion.sh" /sdcard/Download/deyaa-companion-stop.sh
+    echo "copied to shared Downloads; run the start script in Termux"
+    ;;
+  *) echo "usage: $0 {start|stop|status|logs|ui|install-user-service|setup-phone|push-phone-companion|install-phone-monitor}"; exit 2 ;;
+esac
